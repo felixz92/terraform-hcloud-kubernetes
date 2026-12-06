@@ -496,11 +496,12 @@ variable "bare_metal_nodepools" {
     name         = string
     architecture = optional(string, "amd64")
     servers = list(object({
-      number               = number
-      private_ipv4         = string
-      install_disks        = optional(list(string))
-      install_raid_level   = optional(string)
-      preserve_other_disks = optional(bool, false)
+      number                 = number
+      private_ipv4           = string
+      install_disks          = optional(list(string))
+      install_raid_level     = optional(string)
+      preserve_other_disks   = optional(bool, false)
+      robot_firewall_enabled = optional(bool, true)
     }))
     labels      = optional(map(string), {})
     annotations = optional(map(string), {})
@@ -596,7 +597,7 @@ variable "bare_metal_nodepools" {
   validation {
     condition = alltrue(flatten([
       for np in var.bare_metal_nodepools : [
-        for server in np.servers : try(cidrcontains(local.network_bare_metal_shared_ipv4_cidr, server.private_ipv4), false)
+        for server in np.servers : try(cidrhost("${server.private_ipv4}/${local.bare_metal_vswitch_ipv4_cidr_prefix_size}", 0) == cidrhost(local.network_bare_metal_shared_ipv4_cidr, 0), false)
       ]
     ]))
     error_message = "Bare metal server private_ipv4 values must be inside the shared bare metal subnet."
@@ -846,7 +847,7 @@ variable "talos_cloud_arm64_image_selector" {
 # Talos
 variable "talos_version" {
   type        = string
-  default     = "v1.14.4" # https://github.com/siderolabs/talos
+  default     = "v1.14.5" # https://github.com/siderolabs/talos
   description = "Specifies the version of Talos to be used in generated machine configurations."
 }
 
@@ -1290,7 +1291,7 @@ variable "talos_backup_schedule" {
 # Kubernetes
 variable "kubernetes_version" {
   type        = string
-  default     = "v1.35.9" # https://github.com/kubernetes/kubernetes
+  default     = "v1.35.10" # https://github.com/kubernetes/kubernetes
   description = "Specifies the Kubernetes version to deploy."
 }
 
@@ -1690,7 +1691,7 @@ variable "hcloud_ccm_helm_chart" {
 
 variable "hcloud_ccm_helm_version" {
   type        = string
-  default     = "1.39.1"
+  default     = "1.39.2"
   description = "Version of the Hcloud CCM Helm chart to deploy."
 }
 
@@ -1836,7 +1837,7 @@ variable "hcloud_csi_helm_chart" {
 
 variable "hcloud_csi_helm_version" {
   type        = string
-  default     = "2.24.0"
+  default     = "2.24.1"
   description = "Version of the Hcloud CSI Helm chart to deploy."
 }
 
