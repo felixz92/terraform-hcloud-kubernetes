@@ -108,3 +108,26 @@ output "kube_api_load_balancer" {
     private_ipv4 = local.kube_api_load_balancer_private_ipv4
   } : null
 }
+
+output "talos_certificate_san" {
+  description = "The certificate SAN for usage in external servers"
+  value       = local.talos_certificate_san
+}
+
+output "network_service_ipv4_cidr" {
+  description = "Kubernetes service CIDR for IPv4"
+  value       = local.network_service_ipv4_cidr
+}
+
+output "network_pod_ipv4_cidr" {
+  description = "Kubernetes pod CIDR for IPv4"
+  value       = local.network_pod_ipv4_cidr
+}
+
+output "network_subnet_load_balancer_id" {
+  value = hcloud_network_subnet.load_balancer.id
+}
+
+output "network_subnet_load_balancer_ip_range" {
+  value = hcloud_network_subnet.load_balancer.ip_range
+}

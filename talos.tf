@@ -73,7 +73,8 @@ locals {
     worker_nodes = concat(
       local.worker_private_ipv4_list,
       local.bare_metal_private_ipv4_list,
-      local.cluster_autoscaler_private_ipv4_list
+      local.cluster_autoscaler_private_ipv4_list,
+      local.on_prem_worker_ipv4_list
     )
   })
 

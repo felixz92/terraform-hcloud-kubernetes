@@ -76,6 +76,7 @@ locals {
   worker_public_ipv4_list  = compact(distinct([for server in hcloud_server.worker : server.ipv4_address]))
   worker_public_ipv6_list  = compact(distinct([for server in hcloud_server.worker : server.ipv6_address]))
   worker_private_ipv4_list = compact(distinct([for server in hcloud_server.worker : tolist(server.network)[0].ip]))
+  on_prem_worker_ipv4_list = var.on_prem_worker_ipv4_list
 
   # Lists for bare metal nodes
   bare_metal_private_ipv4_list = compact(distinct([for server in local.bare_metal_servers : server.private_ipv4]))
