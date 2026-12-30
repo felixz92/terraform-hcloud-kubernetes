@@ -131,3 +131,9 @@ output "network_subnet_load_balancer_id" {
 output "network_subnet_load_balancer_ip_range" {
   value = hcloud_network_subnet.load_balancer.ip_range
 }
+
+output "talos_machine_configurations_on_prem_worker" {
+  description = "Talos machine configurations for all on-prem worker nodes."
+  value       = data.talos_machine_configuration.on_prem_worker
+  sensitive   = true
+}

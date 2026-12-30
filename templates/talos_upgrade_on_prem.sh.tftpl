@@ -1,0 +1,69 @@
+skipped_nodes=""
+%{ for node in nodes ~}
+
+printf '%s\n' "Checking on-prem node ${node.name} (${node.ip}) ..."
+
+# Direct LAN reachability probe: talos_get_version returns empty on failure.
+# Never silently skip on transient errors — probe a few times, then skip loudly.
+reachable=false
+for probe_attempt in 1 2 3; do
+  current_version=$(talos_get_version --nodes "${node.ip}" --endpoints "${node.ip}")
+  if [ -n "$current_version" ]; then
+    reachable=true
+    break
+  fi
+  printf '%s\n' "On-prem node ${node.name} (${node.ip}) is not reachable (probe $probe_attempt/3) ..."
+  sleep 5
+done
+
+if [ "$reachable" != "true" ]; then
+  printf '%s\n' "WARNING: Skipping on-prem node ${node.name} (${node.ip}): not reachable after 3 probes. It stays on its current Talos version until triggers change or it is upgraded manually." >&2
+  skipped_nodes="$skipped_nodes ${node.name} (${node.ip})"
+else
+  retry=1
+  while true; do
+    current_version=$(talos_get_version --nodes "${node.ip}" --endpoints "${node.ip}")
+    current_schematic=$(talos_get_schematic --nodes "${node.ip}" --endpoints "${node.ip}")
+
+    if [ "$current_version" = "${talos_version}" ] && [ -n "${node.schematic}" ] && [ "$current_schematic" = "${node.schematic}" ]; then
+      if [ "$retry" -gt 1 ]; then
+        printf '%s\n' "On-prem node ${node.name} is already at Talos $current_version ($current_schematic). Waiting for cluster to stabilize ..."
+        sleep 5
+
+        talos_wait_for_health
+        printf '%s\n' "On-prem node ${node.name} upgraded successfully"
+      else
+        printf '%s\n' "On-prem node ${node.name} is already at Talos $current_version ($current_schematic). Skipping upgrade ..."
+      fi
+
+      break
+    elif [ -n "$current_version" ] && [ -n "$current_schematic" ]; then
+      printf '%s\n' "On-prem node ${node.name} is currently at Talos $current_version ($current_schematic)"
+    else
+      printf '%s\n' "Could not determine current Talos version or schematic for on-prem node ${node.name}"
+    fi
+
+    # Plain (new-API) upgrade, no --legacy: on-prem kernel args come from the
+    # factory schematic/UKI, not machine.install.extraKernelArgs. Direct LAN
+    # endpoints keep the control channel off the CP->node KubeSpan path.
+    # talosctl upgrade cordons+evicts client-side (respects PDBs), waits for
+    # Ready, and uncordons after reboot.
+    printf '%s\n' "Upgrading on-prem node ${node.name} (${node.ip}) to Talos ${talos_version} (${node.schematic}) ..."
+    if talosctl upgrade --talosconfig "$talosconfig" --image '${node.image}' --nodes "${node.ip}" --endpoints "${node.ip}"%{ if reboot_mode != null } --reboot-mode '${reboot_mode}'%{ endif }; then
+      printf '%s\n' "Upgrade successfully completed for on-prem node ${node.name}"
+      sleep 5
+
+      talos_wait_for_health
+      printf '%s\n' "On-prem node ${node.name} upgraded successfully"
+      break
+    fi
+
+    talos_retry_or_exit retry
+  done
+fi
+%{ endfor ~}
+
+if [ -n "$skipped_nodes" ]; then
+  printf '%s\n' "WARNING: Skipped unreachable on-prem nodes:$skipped_nodes" >&2
+  printf '%s\n' "Manual catch-up once reachable: talosctl upgrade --image <node installer image> -n <node ip> -e <node ip>" >&2
+fi

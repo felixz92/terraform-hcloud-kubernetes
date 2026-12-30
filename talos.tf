@@ -291,7 +291,8 @@ resource "terraform_data" "upgrade_kubernetes" {
     terraform_data.upgrade_control_plane,
     terraform_data.upgrade_worker,
     terraform_data.upgrade_bare_metal,
-    terraform_data.upgrade_cluster_autoscaler
+    terraform_data.upgrade_cluster_autoscaler,
+    terraform_data.upgrade_on_prem
   ]
 }
 

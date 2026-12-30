@@ -2299,3 +2299,89 @@ variable "on_prem_worker_ipv4_list" {
   default     = []
   description = "List of private IPv4 addresses of on-premises worker nodes joined to the cluster outside of Hetzner Cloud. Included in Talos health checks."
 }
+
+variable "on_prem_worker_nodes" {
+  type = list(object({
+    name            = string
+    ipv4_address    = string
+    installer_image = string
+    ipv6_address    = optional(string)
+    labels          = optional(map(string), {})
+    annotations     = optional(map(string), {})
+    taints = optional(list(object({
+      key    = string
+      value  = optional(string)
+      effect = string
+    })), [])
+    patches = optional(list(any), [])
+    wipe    = optional(bool, false)
+  }))
+  default     = []
+  description = "Defines on-premises worker nodes joined to the cluster outside of Hetzner Cloud. The module generates, applies, and upgrades their Talos machine configurations. Nodes must be installed manually first and reachable via LAN from the Terraform runner. installer_image is the resolved factory installer image URL for the node."
+
+  validation {
+    condition     = length(var.on_prem_worker_nodes) == length(distinct([for node in var.on_prem_worker_nodes : node.name]))
+    error_message = "On-prem worker node names must be unique to avoid configuration conflicts."
+  }
+
+  validation {
+    condition     = alltrue([for node in var.on_prem_worker_nodes : can(cidrhost("${node.ipv4_address}/32", 0))])
+    error_message = "On-prem worker node ipv4_address values must be valid IPv4 addresses."
+  }
+
+  validation {
+    condition     = alltrue([for node in var.on_prem_worker_nodes : length(node.installer_image) > 0])
+    error_message = "On-prem worker node installer_image values must not be empty."
+  }
+}
+
+variable "on_prem_worker_config_patches" {
+  type        = list(any)
+  default     = []
+  description = "List of configuration patches applied to all on-prem worker nodes. Per-node patches from on_prem_worker_nodes are applied after these."
+}
+
+variable "on_prem_network_node_ipv4_cidr" {
+  type        = string
+  default     = null
+  description = "Specifies the on-premises Node IPv4 CIDR. Used as the sole entry of KubeNodeConfig.nodeIP.validSubnets for on-prem workers. Required when on_prem_worker_nodes is non-empty."
+
+  validation {
+    condition     = var.on_prem_network_node_ipv4_cidr == null || can(cidrnetmask(var.on_prem_network_node_ipv4_cidr))
+    error_message = "The on_prem_network_node_ipv4_cidr must be a valid IPv4 CIDR."
+  }
+
+  validation {
+    condition     = length(var.on_prem_worker_nodes) == 0 || var.on_prem_network_node_ipv4_cidr != null
+    error_message = "The on_prem_network_node_ipv4_cidr must be set when on_prem_worker_nodes is configured."
+  }
+
+  validation {
+    condition = alltrue([
+      for node in var.on_prem_worker_nodes :
+      var.on_prem_network_node_ipv4_cidr == null ||
+      floor(
+        (
+          tonumber(split(".", node.ipv4_address)[0]) * 16777216 +
+          tonumber(split(".", node.ipv4_address)[1]) * 65536 +
+          tonumber(split(".", node.ipv4_address)[2]) * 256 +
+          tonumber(split(".", node.ipv4_address)[3])
+        ) / pow(2, 32 - tonumber(split("/", var.on_prem_network_node_ipv4_cidr)[1]))
+        ) == floor(
+        (
+          tonumber(split(".", split("/", var.on_prem_network_node_ipv4_cidr)[0])[0]) * 16777216 +
+          tonumber(split(".", split("/", var.on_prem_network_node_ipv4_cidr)[0])[1]) * 65536 +
+          tonumber(split(".", split("/", var.on_prem_network_node_ipv4_cidr)[0])[2]) * 256 +
+          tonumber(split(".", split("/", var.on_prem_network_node_ipv4_cidr)[0])[3])
+        ) / pow(2, 32 - tonumber(split("/", var.on_prem_network_node_ipv4_cidr)[1]))
+      )
+    ])
+    error_message = "On-prem worker node ipv4_address values must be within on_prem_network_node_ipv4_cidr."
+  }
+}
+
+variable "on_prem_talos_nameservers" {
+  type        = list(string)
+  default     = null
+  description = "Specifies the nameservers used by on-prem worker nodes. When null, falls back to talos_nameservers. Substituted (not appended) into the resolver configuration so cloud resolvers cannot take precedence over LAN resolvers."
+}
