@@ -2301,23 +2301,21 @@ variable "on_prem_worker_ipv4_list" {
 }
 
 variable "on_prem_worker_nodes" {
-  type = list(object({
-    name            = string
-    ipv4_address    = string
-    installer_image = string
-    ipv6_address    = optional(string)
-    labels          = optional(map(string), {})
-    annotations     = optional(map(string), {})
-    taints = optional(list(object({
-      key    = string
-      value  = optional(string)
-      effect = string
-    })), [])
-    patches = optional(list(any), [])
-    wipe    = optional(bool, false)
-  }))
+  # Untyped on purpose: per-node patches are heterogeneous config documents,
+  # and a list(object(...)) constraint cannot convert tuples whose elements
+  # have differing attribute types (same convention as worker_config_patches).
+  # talos_config_on_prem.tf normalizes the schema with the documented defaults.
+  type        = any
   default     = []
-  description = "Defines on-premises worker nodes joined to the cluster outside of Hetzner Cloud. The module generates, applies, and upgrades their Talos machine configurations. Nodes must be installed manually first and reachable via LAN from the Terraform runner. installer_image is the resolved factory installer image URL for the node."
+  description = "Defines on-premises worker nodes joined to the cluster outside of Hetzner Cloud. The module generates, applies, and upgrades their Talos machine configurations. Nodes must be installed manually first and reachable via LAN from the Terraform runner. Each node: name (string, required), ipv4_address (string, required), installer_image (string, required, resolved factory installer image URL), ipv6_address (optional string, accepted but unused), labels (optional map(string), default {}), annotations (optional map(string), default {}), taints (optional list of {key, value?, effect}, default [], applied via kubelet registerWithTaints), patches (optional list of config documents, default [], applied last), wipe (optional bool, default false)."
+
+  validation {
+    condition = alltrue([
+      for node in var.on_prem_worker_nodes :
+      can(node.name) && can(node.ipv4_address) && can(node.installer_image)
+    ])
+    error_message = "Each on-prem worker node must define name, ipv4_address, and installer_image."
+  }
 
   validation {
     condition     = length(var.on_prem_worker_nodes) == length(distinct([for node in var.on_prem_worker_nodes : node.name]))
@@ -2336,7 +2334,7 @@ variable "on_prem_worker_nodes" {
 }
 
 variable "on_prem_worker_config_patches" {
-  type        = list(any)
+  type        = any
   default     = []
   description = "List of configuration patches applied to all on-prem worker nodes. Per-node patches from on_prem_worker_nodes are applied after these."
 }

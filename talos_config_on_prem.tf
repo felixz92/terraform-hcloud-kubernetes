@@ -1,6 +1,18 @@
 locals {
+  # Schema normalization for the untyped on_prem_worker_nodes variable:
+  # defaults mirror the documented optional attributes.
   on_prem_worker_nodes = {
-    for node in var.on_prem_worker_nodes : node.name => node
+    for node in var.on_prem_worker_nodes : node.name => {
+      name            = node.name
+      ipv4_address    = node.ipv4_address
+      installer_image = node.installer_image
+      ipv6_address    = try(node.ipv6_address, null)
+      labels          = try(node.labels, {})
+      annotations     = try(node.annotations, {})
+      taints          = try(node.taints, [])
+      patches         = try(node.patches, [])
+      wipe            = try(node.wipe, false)
+    }
   }
 
   # Talos strategic merge appends lists. Appending an on-prem ResolverConfig or
