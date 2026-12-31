@@ -44,12 +44,17 @@ else
     fi
 
     # Plain (new-API) upgrade, no --legacy: on-prem kernel args come from the
-    # factory schematic/UKI, not machine.install.extraKernelArgs. Direct LAN
-    # endpoints keep the control channel off the CP->node KubeSpan path.
+    # factory schematic/UKI, not machine.install.extraKernelArgs.
+    # --nodes targets the worker, but --endpoints is deliberately NOT set to
+    # the worker: talosctl's drain fetches the kubeconfig via the endpoint,
+    # and workers refuse it ("kubeconfig is only available on control plane
+    # nodes"), which fails the upgrade after install but before reboot. The
+    # TALOSCONFIG default endpoints (control planes) serve the kubeconfig;
+    # apid on the CP proxies the upgrade/reboot RPCs to the worker.
     # talosctl upgrade cordons+evicts client-side (respects PDBs), waits for
     # Ready, and uncordons after reboot.
     printf '%s\n' "Upgrading on-prem node ${node.name} (${node.ip}) to Talos ${talos_version} (${node.schematic}) ..."
-    if talosctl upgrade --talosconfig "$talosconfig" --image '${node.image}' --nodes "${node.ip}" --endpoints "${node.ip}"%{ if reboot_mode != null } --reboot-mode '${reboot_mode}'%{ endif }; then
+    if talosctl upgrade --talosconfig "$talosconfig" --image '${node.image}' --nodes "${node.ip}"%{ if reboot_mode != null } --reboot-mode '${reboot_mode}'%{ endif }; then
       printf '%s\n' "Upgrade successfully completed for on-prem node ${node.name}"
       sleep 5
 
