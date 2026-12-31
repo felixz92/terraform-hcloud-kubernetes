@@ -26,11 +26,14 @@ for host in "$@"; do
     fi
 
     printf '%s\n' "Upgrading node $host to Talos ${talos_version} (${talos_schematic_id}) ..."
+    run_pre_node_hook "$host"
     if talos_upgrade --nodes "$host"; then
       printf '%s\n' "Upgrade successfully completed for node $host"
       sleep 5
 
       talos_wait_for_health
+      wait_for_workload_health
+      run_post_node_hook "$host"
       printf '%s\n' "Node $host upgraded successfully"
       break
     fi
