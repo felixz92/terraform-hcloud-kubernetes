@@ -947,6 +947,36 @@ variable "talos_upgrade_stage" {
   description = "Stage the Talos upgrade to perform it after a reboot."
 }
 
+variable "talos_upgrade_drain" {
+  type        = bool
+  default     = null
+  description = "Drain the Kubernetes node (cordon + evict pods) before rebooting during Talos upgrades. null (default) omits the flag and keeps talosctl's own default. Set false for workloads that cannot reschedule; note the module upgrades with --legacy, which bypasses talosctl's client-side drain, so use talos_upgrade_pre_node_command to evacuate such workloads reliably. Requires talosctl >= 1.14.8 when set."
+}
+
+variable "talos_upgrade_drain_timeout" {
+  type        = string
+  default     = null
+  description = "Timeout for draining the node before a Talos upgrade reboot (talosctl upgrade --drain-timeout). Only applied when talos_upgrade_drain is set; null uses talosctl's default (5m)."
+}
+
+variable "talos_upgrade_pre_node_command" {
+  type        = string
+  default     = ""
+  description = "Shell snippet run before upgrading each node. UPGRADE_NODE is the node's private IP and KUBECONFIG points at a cluster kubeconfig. Non-zero exit aborts that node's upgrade. Must be idempotent (re-runs on upgrade retry). Use to evacuate workloads that cannot reschedule (e.g. CNPG switchover + instance rebuild)."
+}
+
+variable "talos_upgrade_post_node_command" {
+  type        = string
+  default     = ""
+  description = "Shell snippet run after each node is upgraded and Ready and after the workload health gate. Same UPGRADE_NODE/KUBECONFIG env as the pre-node command. Non-zero exit aborts the upgrade run."
+}
+
+variable "cluster_workload_healthcheck_command" {
+  type        = string
+  default     = ""
+  description = "Shell snippet run after each node upgrade to gate on workload health (e.g. Longhorn volumes healthy, CNPG clusters ready) before the next node. Retries up to talosctl_retries then aborts. Empty disables the gate. Independent of cluster_healthcheck_enabled (Talos-level health)."
+}
+
 variable "talos_discovery_service_enabled" {
   type        = bool
   default     = true

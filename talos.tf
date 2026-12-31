@@ -57,6 +57,8 @@ locals {
     talos_upgrade_insecure              = var.talos_upgrade_insecure
     talos_upgrade_stage                 = var.talos_upgrade_stage
     talos_upgrade_reboot_mode           = var.talos_upgrade_reboot_mode
+    talos_upgrade_drain                 = var.talos_upgrade_drain
+    talos_upgrade_drain_timeout         = var.talos_upgrade_drain_timeout
     talos_reboot_debug                  = var.talos_reboot_debug
     talos_reboot_mode                   = var.talos_reboot_mode
     talosctl_retries                    = var.talosctl_retries
@@ -127,8 +129,11 @@ resource "terraform_data" "upgrade_control_plane" {
     ]) : "printf '%s\\n' \"Cluster not initialized, skipping Control Plane Node upgrade\""
 
     environment = {
-      TALOSCONFIG         = nonsensitive(data.talos_client_configuration.this.talos_config)
-      TALOS_UPGRADE_IMAGE = local.talos_cloud_installer_image_url
+      TALOSCONFIG                  = nonsensitive(data.talos_client_configuration.this.talos_config)
+      TALOS_UPGRADE_IMAGE          = local.talos_cloud_installer_image_url
+      NODE_PRE_UPGRADE_COMMAND     = var.talos_upgrade_pre_node_command
+      NODE_POST_UPGRADE_COMMAND    = var.talos_upgrade_post_node_command
+      WORKLOAD_HEALTHCHECK_COMMAND = var.cluster_workload_healthcheck_command
     }
   }
 
@@ -162,8 +167,11 @@ resource "terraform_data" "upgrade_worker" {
     ]) : "printf '%s\\n' \"Cluster not initialized, skipping Worker Node upgrade\""
 
     environment = {
-      TALOSCONFIG         = nonsensitive(data.talos_client_configuration.this.talos_config)
-      TALOS_UPGRADE_IMAGE = local.talos_cloud_installer_image_url
+      TALOSCONFIG                  = nonsensitive(data.talos_client_configuration.this.talos_config)
+      TALOS_UPGRADE_IMAGE          = local.talos_cloud_installer_image_url
+      NODE_PRE_UPGRADE_COMMAND     = var.talos_upgrade_pre_node_command
+      NODE_POST_UPGRADE_COMMAND    = var.talos_upgrade_post_node_command
+      WORKLOAD_HEALTHCHECK_COMMAND = var.cluster_workload_healthcheck_command
     }
   }
 
@@ -205,7 +213,10 @@ resource "terraform_data" "upgrade_bare_metal" {
     ]) : "printf '%s\\n' \"Cluster not initialized, skipping Bare Metal Node upgrade\""
 
     environment = {
-      TALOSCONFIG = nonsensitive(data.talos_client_configuration.this.talos_config)
+      TALOSCONFIG                  = nonsensitive(data.talos_client_configuration.this.talos_config)
+      NODE_PRE_UPGRADE_COMMAND     = var.talos_upgrade_pre_node_command
+      NODE_POST_UPGRADE_COMMAND    = var.talos_upgrade_post_node_command
+      WORKLOAD_HEALTHCHECK_COMMAND = var.cluster_workload_healthcheck_command
     }
   }
 
@@ -241,8 +252,11 @@ resource "terraform_data" "upgrade_cluster_autoscaler" {
     ]) : "printf '%s\\n' \"Cluster not initialized, skipping Cluster Autoscaler Node upgrade\""
 
     environment = {
-      TALOSCONFIG         = nonsensitive(data.talos_client_configuration.this.talos_config)
-      TALOS_UPGRADE_IMAGE = local.talos_cloud_installer_image_url
+      TALOSCONFIG                  = nonsensitive(data.talos_client_configuration.this.talos_config)
+      TALOS_UPGRADE_IMAGE          = local.talos_cloud_installer_image_url
+      NODE_PRE_UPGRADE_COMMAND     = var.talos_upgrade_pre_node_command
+      NODE_POST_UPGRADE_COMMAND    = var.talos_upgrade_post_node_command
+      WORKLOAD_HEALTHCHECK_COMMAND = var.cluster_workload_healthcheck_command
     }
   }
 
