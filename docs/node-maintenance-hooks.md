@@ -18,7 +18,7 @@ CNPG/Longhorn-specific logic lives in the module.
 | `talos_upgrade_pre_node_command` | string | `""` | Shell snippet run **before** each node is upgraded. Non-zero exit aborts that node's upgrade. |
 | `talos_upgrade_post_node_command` | string | `""` | Shell snippet run **after** each node is upgraded, Ready, and past the workload gate. Non-zero exit aborts the run. |
 | `cluster_workload_healthcheck_command` | string | `""` | Shell snippet run after each node upgrade to gate on workload health before the next node. Retries up to `talosctl_retries`, then aborts. Empty disables the gate. |
-| `talos_upgrade_drain` | bool | `null` | `null` omits `--drain` (keeps talosctl's default). `true`/`false` pass `--drain=<value>`. Requires talosctl ≥ 1.14.8 when set. |
+| `talos_upgrade_drain` | bool | `null` | `null` omits `--drain` (keeps talosctl's default). `true`/`false` pass `--drain=<value>`. Requires a talosctl that supports `--drain` when set. |
 | `talos_upgrade_drain_timeout` | string | `null` | Passed as `--drain-timeout` only when `talos_upgrade_drain` is set; `null` uses talosctl's default (5m). |
 
 All defaults preserve the previous behavior: with empty commands and
@@ -64,12 +64,13 @@ containing quotes/spaces run verbatim.
 ## The `--legacy` / `--drain` caveat
 
 The hcloud upgrade path runs `talosctl upgrade --legacy`. talosctl's
-**client-side** eviction drain (`--drain`, default true on ≥ 1.14.8) is bypassed
-under `--legacy`, and older talosctl has no `--drain` flag at all. Therefore the
+**client-side** eviction drain (`--drain`) is bypassed under `--legacy`, and
+older talosctl versions may not expose `--drain` at all. Therefore the
 `talos_upgrade_drain` toggle alone is **not** a reliable way to keep
 non-reschedulable pods on their node — the **pre-node hook** is the dependable
-evacuation path. The drain flag is a secondary convenience for consumers on
-newer talosctl who drop `--legacy`.
+evacuation path. The drain flag is a secondary convenience for consumers whose
+talosctl supports it and who drop `--legacy`; the `null` default omits the flag
+entirely so older talosctl keeps working.
 
 ## Consumer example (policy lives outside the module)
 
@@ -95,7 +96,11 @@ EOT
 
 ## Scope
 
-These hooks cover the **upgrade** flow (`terraform_data.upgrade_*`). They do
-**not** cover server destroy/create (node replacement): replacing a VM provisions
-a fresh disk, so a `strict-local` volume on it is lost and must be rebuilt by the
-consumer. Node replacement remains a separate, manually gated operation.
+These hooks cover the hcloud, bare-metal, and cluster-autoscaler upgrade paths
+(`terraform_data.upgrade_control_plane`, `upgrade_worker`, `upgrade_bare_metal`,
+`upgrade_cluster_autoscaler`). They do **not** apply to the on-prem worker
+upgrade path (`upgrade_on_prem`), which drains via kubectl and hardcodes
+`--drain=false`. They also do **not** cover server destroy/create (node
+replacement): replacing a VM provisions a fresh disk, so a `strict-local` volume
+on it is lost and must be rebuilt by the consumer. Node replacement remains a
+separate, manually gated operation.

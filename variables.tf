@@ -950,7 +950,7 @@ variable "talos_upgrade_stage" {
 variable "talos_upgrade_drain" {
   type        = bool
   default     = null
-  description = "Drain the Kubernetes node (cordon + evict pods) before rebooting during Talos upgrades. null (default) omits the flag and keeps talosctl's own default. Set false for workloads that cannot reschedule; note the module upgrades with --legacy, which bypasses talosctl's client-side drain, so use talos_upgrade_pre_node_command to evacuate such workloads reliably. Requires talosctl >= 1.14.8 when set."
+  description = "Drain the Kubernetes node (cordon + evict pods) before rebooting during Talos upgrades. null (default) omits the flag and keeps talosctl's own default. Set false for workloads that cannot reschedule; note the module upgrades with --legacy, which bypasses talosctl's client-side drain, so use talos_upgrade_pre_node_command to evacuate such workloads reliably. Requires a talosctl version that supports --drain when set; null omits the flag for older talosctl. Applies to the hcloud, bare-metal, and cluster-autoscaler upgrade paths, not on-prem."
 }
 
 variable "talos_upgrade_drain_timeout" {

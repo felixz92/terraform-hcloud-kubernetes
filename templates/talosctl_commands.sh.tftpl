@@ -1,6 +1,6 @@
 
 talosconfig=$(mktemp)
-cleanup() { rm -f "$talosconfig" "$${kubeconfig:-}" "$${kubeconfig:-}.new"; }
+cleanup() { rm -f "$talosconfig"; if [ -n "$${kubeconfig:-}" ]; then rm -f "$kubeconfig" "$kubeconfig.new"; fi; }
 trap 'cleanup' EXIT
 trap 'exit 1' HUP INT TERM QUIT PIPE
 
@@ -42,11 +42,12 @@ talos_wait_for_health() {
 }
 
 node_maintenance_kubeconfig() {
-  if [ -n "$${KUBECONFIG:-}" ]; then return 0; fi
+  if [ -n "$${node_maintenance_kubeconfig_done:-}" ]; then return 0; fi
   kubeconfig=$(mktemp)
   talosctl kubeconfig --talosconfig "$talosconfig" --nodes '${talos_primary_node}' --endpoints '${talos_primary_node}' --force "$kubeconfig"
   awk -v url='${kube_api_url}' '{ sub(/server: .*/, "server: " url); print }' "$kubeconfig" > "$kubeconfig.new" && mv "$kubeconfig.new" "$kubeconfig"
   export KUBECONFIG="$kubeconfig"
+  node_maintenance_kubeconfig_done=1
 }
 
 run_pre_node_hook() {

@@ -13,6 +13,8 @@ for host in "$@"; do
         sleep 5
 
         talos_wait_for_health
+        wait_for_workload_health
+        run_post_node_hook "$host"
         printf '%s\n' "Node $host upgraded successfully"
       else
         printf '%s\n' "Node $host is already at Talos $current_version ($current_schematic). Skipping upgrade ..."
