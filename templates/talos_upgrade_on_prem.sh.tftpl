@@ -1,4 +1,17 @@
 skipped_nodes=""
+
+# talosctl's built-in drain (1.14) fetches a kubeconfig whose server is the
+# internal API endpoint, unreachable from the Terraform runner. Cordon/drain/
+# uncordon via kubectl against the external kubeconfig instead, and upgrade
+# with --drain=false. Eviction still respects PDBs.
+command -v kubectl >/dev/null 2>&1 || { printf '%s\n' "kubectl is required for on-prem worker upgrades (cordon/drain/uncordon)" >&2; exit 1; }
+kubecfg=$(mktemp)
+talosctl kubeconfig --talosconfig "$talosconfig" --nodes "${cp_endpoint}" --endpoints "${cp_endpoint}" --force "$kubecfg"
+# Same server rewrite as the module's kubeconfig output: the Talos API returns
+# the internal endpoint; the runner reaches the API via the external URL.
+awk -v url='${kube_api_url}' '{ sub(/server: .*/, "server: " url); print }' "$kubecfg" > "$kubecfg.new" && mv "$kubecfg.new" "$kubecfg"
+cleanup_on_prem() { rm -f "$kubecfg" "$kubecfg.new"; cleanup; }
+trap 'cleanup_on_prem' EXIT
 %{ for node in nodes ~}
 
 printf '%s\n' "Checking on-prem node ${node.name} (${node.ip}) ..."
@@ -44,23 +57,25 @@ else
     fi
 
     # Plain (new-API) upgrade, no --legacy: on-prem kernel args come from the
-    # factory schematic/UKI, not machine.install.extraKernelArgs.
-    # --nodes targets the worker, but --endpoints is deliberately NOT set to
-    # the worker: talosctl's drain fetches the kubeconfig via the endpoint,
-    # and workers refuse it ("kubeconfig is only available on control plane
-    # nodes"), which fails the upgrade after install but before reboot. The
-    # TALOSCONFIG default endpoints (control planes) serve the kubeconfig;
-    # apid on the CP proxies the upgrade/reboot RPCs to the worker.
-    # talosctl upgrade cordons+evicts client-side (respects PDBs), waits for
-    # Ready, and uncordons after reboot.
+    # factory schematic/UKI, not machine.install.extraKernelArgs. Direct LAN
+    # endpoints keep the control channel off the CP->node KubeSpan path.
+    # --drain=false: cordon/drain/uncordon are done here via kubectl against
+    # the external API (talosctl's own drain uses the internal endpoint).
     printf '%s\n' "Upgrading on-prem node ${node.name} (${node.ip}) to Talos ${talos_version} (${node.schematic}) ..."
-    if talosctl upgrade --talosconfig "$talosconfig" --image '${node.image}' --nodes "${node.ip}"%{ if reboot_mode != null } --reboot-mode '${reboot_mode}'%{ endif }; then
-      printf '%s\n' "Upgrade successfully completed for on-prem node ${node.name}"
-      sleep 5
+    if kubectl --kubeconfig "$kubecfg" cordon "${node.name}" &&
+      kubectl --kubeconfig "$kubecfg" drain "${node.name}" --ignore-daemonsets --delete-emptydir-data --timeout=5m; then
+      if talosctl upgrade --talosconfig "$talosconfig" --image '${node.image}' --nodes "${node.ip}" --endpoints "${node.ip}" --drain=false%{ if reboot_mode != null } --reboot-mode '${reboot_mode}'%{ endif }; then
+        printf '%s\n' "Upgrade successfully completed for on-prem node ${node.name}"
+        kubectl --kubeconfig "$kubecfg" wait --for=condition=Ready "node/${node.name}" --timeout=10m ||
+          printf '%s\n' "WARNING: on-prem node ${node.name} did not become Ready within 10m; check it manually" >&2
+        kubectl --kubeconfig "$kubecfg" uncordon "${node.name}" ||
+          printf '%s\n' "WARNING: failed to uncordon on-prem node ${node.name}; uncordon it manually" >&2
+        sleep 5
 
-      talos_wait_for_health
-      printf '%s\n' "On-prem node ${node.name} upgraded successfully"
-      break
+        talos_wait_for_health
+        printf '%s\n' "On-prem node ${node.name} upgraded successfully"
+        break
+      fi
     fi
 
     talos_retry_or_exit retry

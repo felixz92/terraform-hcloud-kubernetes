@@ -208,6 +208,8 @@ resource "terraform_data" "upgrade_on_prem" {
         ]
         talos_version = var.talos_version
         reboot_mode   = var.talos_upgrade_reboot_mode
+        kube_api_url  = local.kube_api_url_external
+        cp_endpoint   = local.talos_primary_endpoint
       }),
       "printf '%s\\n' \"On-Prem Worker Nodes upgraded successfully\"",
     ]) : "printf '%s\\n' \"Cluster not initialized, skipping On-Prem Worker Node upgrade\""
