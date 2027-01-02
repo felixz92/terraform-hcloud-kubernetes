@@ -251,6 +251,32 @@ tofu destroy
 <!-- Advanced Configuration -->
 ## ⚙️ Advanced Configuration
 
+<!-- Node Maintenance Hooks -->
+<details>
+<summary><b>Node Maintenance Hooks</b></summary>
+
+Rolling Talos upgrades reboot each node. Workloads whose storage cannot
+reschedule (e.g. CloudNativePG on Longhorn `strict-local` volumes) are stranded
+if their pod is evicted elsewhere. These hooks let you evacuate such workloads
+before a node is upgraded and verify recovery before the next node. The module
+provides the mechanism; the evacuation policy is your shell snippet.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `talos_upgrade_pre_node_command` | `""` | Run before each node upgrade; non-zero exit aborts that node. |
+| `talos_upgrade_post_node_command` | `""` | Run after each node is upgraded and past the workload gate. |
+| `cluster_workload_healthcheck_command` | `""` | Gate on workload health between nodes; retries then aborts. |
+| `talos_upgrade_drain` | `null` | `null` omits `--drain`; set `true`/`false` to pass it (talosctl ≥ 1.14.8). |
+| `talos_upgrade_drain_timeout` | `null` | `--drain-timeout`, only when `talos_upgrade_drain` is set. |
+
+Hooks receive `UPGRADE_NODE` (the node's private IP) and a runtime-fetched
+`KUBECONFIG`. Defaults preserve the previous behavior. See
+[`docs/node-maintenance-hooks.md`](docs/node-maintenance-hooks.md) for the
+execution order, failure semantics, the `--legacy`/`--drain` caveat, and a
+consumer example.
+
+</details>
+
 <!-- Bare Metal Server -->
 <details>
 <summary><b>Bare Metal Server</b></summary>

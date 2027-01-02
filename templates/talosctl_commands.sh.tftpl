@@ -1,6 +1,6 @@
 
 talosconfig=$(mktemp)
-cleanup() { rm -f "$talosconfig"; }
+cleanup() { rm -f "$talosconfig"; if [ -n "$${kubeconfig:-}" ]; then rm -f "$kubeconfig" "$kubeconfig.new"; fi; }
 trap 'cleanup' EXIT
 trap 'exit 1' HUP INT TERM QUIT PIPE
 
@@ -41,6 +41,40 @@ talos_wait_for_health() {
   done
 }
 
+node_maintenance_kubeconfig() {
+  if [ -n "$${node_maintenance_kubeconfig_done:-}" ]; then return 0; fi
+  kubeconfig=$(mktemp)
+  talosctl kubeconfig --talosconfig "$talosconfig" --nodes '${talos_primary_node}' --endpoints '${talos_primary_node}' --force "$kubeconfig"
+  awk -v url='${kube_api_url}' '{ sub(/server: .*/, "server: " url); print }' "$kubeconfig" > "$kubeconfig.new" && mv "$kubeconfig.new" "$kubeconfig"
+  export KUBECONFIG="$kubeconfig"
+  node_maintenance_kubeconfig_done=1
+}
+
+run_pre_node_hook() {
+  if [ -z "$${NODE_PRE_UPGRADE_COMMAND:-}" ]; then return 0; fi
+  node_maintenance_kubeconfig
+  export UPGRADE_NODE="$1"
+  printf '%s\n' "Running pre-upgrade hook for node $1 ..."
+  bash -c "$NODE_PRE_UPGRADE_COMMAND"
+}
+
+run_post_node_hook() {
+  if [ -z "$${NODE_POST_UPGRADE_COMMAND:-}" ]; then return 0; fi
+  node_maintenance_kubeconfig
+  export UPGRADE_NODE="$1"
+  printf '%s\n' "Running post-upgrade hook for node $1 ..."
+  bash -c "$NODE_POST_UPGRADE_COMMAND"
+}
+
+wait_for_workload_health() {
+  if [ -z "$${WORKLOAD_HEALTHCHECK_COMMAND:-}" ]; then return 0; fi
+  node_maintenance_kubeconfig
+  workload_health_retry=1
+  until bash -c "$WORKLOAD_HEALTHCHECK_COMMAND"; do
+    talos_retry_or_exit workload_health_retry
+  done
+}
+
 talos_upgrade() {
   talosctl upgrade \
     --talosconfig "$talosconfig" \
@@ -59,6 +93,12 @@ talos_upgrade() {
 %{ endif ~}
 %{ if talos_upgrade_reboot_mode != null ~}
     --reboot-mode '${talos_upgrade_reboot_mode}' \
+%{ endif ~}
+%{ if talos_upgrade_drain != null ~}
+    --drain=${talos_upgrade_drain} \
+%{ if talos_upgrade_drain_timeout != null ~}
+    --drain-timeout '${talos_upgrade_drain_timeout}' \
+%{ endif ~}
 %{ endif ~}
     --image "$TALOS_UPGRADE_IMAGE" \
     "$@"
